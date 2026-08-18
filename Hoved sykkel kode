@@ -1,2 +1,176 @@
 # Koding-sykkel
-Gruppe oppgave som går ut på å lage en random ruteplanlegger til sykkel med valgt km 
+# Gruppe oppgave som går ut på å lage en random ruteplanlegger til sykkel med valgt km 
+
+import os
+import sys
+import webbrowser
+import random
+
+# =====================================================================
+# DATABASE MED FORHÅNDSBESTEMTE RUTER (Fjøsanger er fjernet)
+# =====================================================================
+RUTE_DATABASE = {
+    "festplassen": {
+        "navn": "Festplassen (Startsted B)",
+        "koordinater": "60.391256,5.325505",
+        "turer": {
+            10: [
+                ["60.348116,5.288425"]   # Kun Fyllingsdalen gjenstår her
+            ],
+            24: [
+                ["60.305290,5.269915"],  # Alternativ 1: Kokstad
+                ["60.474731,5.337569"]   # Alternativ 2: Åsane
+            ],
+            36: [
+                ["60.267281,5.430785"]   # Kalandseide
+            ],
+            52: [
+                ["60.20210,5.458238"]    # Ulven
+            ],
+            56: [
+                ["60.501807,5.093321"]   # fromreid
+            ],
+            60: [
+                ["60.452766,5.496056"]   # Osøyro
+            ]
+        }
+    },
+    "skolen": {
+        "navn": "Skolen (Startsted A)",
+        "koordinater": "60.392334,5.266779",
+        "turer": {
+            16: [
+                ["60.348116,5.288425"]   # Kun Fyllingsdalen gjenstår her
+            ],
+            24: [
+                ["60.305290,5.269915"]   # Kokstad
+            ],
+            36: [
+                ["60.474731,5.337569"]   # Åsane
+            ],
+            40: [
+                ["60.267281,5.430785"]   # Kalandseide
+            ],
+            50: [
+                ["60.501807,5.093321"]   # fromreid
+            ],
+            60: [
+                ["60.20210,5.458238"]    # Ulven
+            ],
+            70: [
+                ["60.452766,5.496056"]   # Osøyro
+            ]
+        }
+    }
+}
+
+def finn_naermeste_distanse(tilgjengelige_distanser, onsket_km):
+    """Finner den forhåndsbestemte turen som er nærmest brukerens ønske."""
+    return min(tilgjengelige_distanser, key=lambda x: abs(x - onsket_km))
+
+def generate_url(koordinat_liste):
+    """Genererer en gyldig OpenStreetMap-lenke for sykkel basert på en liste med koordinater."""
+    base_url = "https://www.openstreetmap.org/directions?engine=graphopper_bicycle&"
+    
+    # Formaterer koordinatene slik at de bruker %2C i stedet for komma, og %3B i stedet for semikolon
+    formaterte_punkter = [k.replace(" ", "").replace(",", "%2C") for k in koordinat_liste]
+    route = f"route={'%3B'.join(formaterte_punkter)}"
+    
+    return f"{base_url}{route}"
+
+def lag_lokal_html_fil(start_sted_navn, planlagt_km, start_koordinat, veipunkter):
+    """Lager en lokal HTML-side som lar brukeren klikke seg trygt inn på kartet."""
+    # En rundtur starter og slutter på samme sted, med alle veipunkter i mellom
+    alle_stopp = [start_koordinat] + veipunkter + [start_koordinat]
+    osm_url = generate_url(alle_stopp)
+    
+    html_innhold = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Sykkelrute Klar!</title>
+    <style>
+        body {{ font-family: Arial, sans-serif; text-align: center; padding: 50px; background-color: #f4f4f9; }}
+        .card {{ background: white; padding: 30px; display: inline-block; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }}
+        h1 {{ color: #2c3e50; }}
+        p {{ font-size: 18px; color: #555; }}
+        .btn {{ display: inline-block; padding: 15px 30px; font-size: 20px; color: white; background-color: #27ae60; text-decoration: none; border-radius: 5px; font-weight: bold; margin-top: 20px; transition: background 0.2s; }}
+        .btn:hover {{ background-color: #219653; }}
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🚴 Sykkelruten din er klar!</h1>
+        <p><strong>Startsted:</strong> {start_sted_navn}</p>
+        <p><strong>Distanse:</strong> Omtrent {planlagt_km} km</p>
+        <a href="{osm_url}" target="_blank" class="btn">Åpne ruten i OpenStreetMap</a>
+    </div>
+</body>
+</html>
+"""
+    
+    filnavn = "sykkelrute_resultat.html"
+    with open(filnavn, "w", encoding="utf-8") as f:
+        f.write(html_innhold)
+        
+    return os.path.abspath(filnavn)
+
+def main():
+    print("========================================")
+    print("    OPENSTREETMAP OFFLINE-GENERATOR     ")
+    print("========================================")
+    
+    print("Tilgjengelige startsteder i databasen:")
+    for nokkel, data in RUTE_DATABASE.items():
+        print(f" - {nokkel.capitalize()} ({data['navn']})")
+    print("----------------------------------------")
+    
+    valgt_sted = input("Hvor vil du starte? (festplassen/skolen): ").strip().lower()
+    
+    if valgt_sted not in RUTE_DATABASE:
+        print(f"❌ '{valgt_sted.capitalize()}' finnes ikke i databasen. Avslutter.")
+        sys.exit()
+        
+    sted_data = RUTE_DATABASE[valgt_sted]
+    tilgjengelige_km = list(sted_data["turer"].keys())
+    
+    print(f"\nVi har ruter i nærheten av følgende distanser: {sorted(tilgjengelige_km)} km.")
+    
+    while True:
+        try:
+            km_input = input("Hvor mange kilometer ønsker du å sykle? (f.eks. 15): ").strip()
+            onsket_km = float(km_input)
+            if onsket_km <= 0:
+                print("Vennligst skriv inn et tall høyere enn 0.")
+                continue
+            break
+        except ValueError:
+            print("❌ Ugyldig input. Vennligst skriv et rent tall.")
+            
+    valgt_distanse = finn_naermeste_distanse(tilgjengelige_km, onsket_km)
+    
+    # Henter ut alle tilgjengelige rute-alternativer for denne distansen
+    mulige_ruter = sted_data["turer"][valgt_distanse]
+    
+    # Velger én tilfeldig rute blant alternativene
+    veipunkter = random.choice(mulige_ruter)
+    
+    if len(mulige_ruter) > 1:
+        print(f"ℹ️ Fant flere rutealternativer på {valgt_distanse} km. Valgte ett tilfeldig.")
+    
+    # Lag den lokale HTML-filen
+    lokal_fil_sti = lag_lokal_html_fil(sted_data["navn"], valgt_distanse, sted_data["koordinater"], veipunkter)
+    
+    print("\n========================================")
+    print("      🚴 DIN FORHÅNDSBESTEMTE RUTE 🚴    ")
+    print("========================================")
+    print(f"Lokal fil opprettet: {lokal_fil_sti}")
+    print("----------------------------------------")
+    print("Åpner resultatsiden på PC-en din nå...")
+    print("========================================")
+    
+    # Åpner den lokale filen i nettleseren din
+    webbrowser.open(f"file://{lokal_fil_sti}")
+
+if __name__ == "__main__":
+    main()
